@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rün Asistanı</title>
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bg" aria-hidden="true"></div>
+<div id="bg-shade" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">Rün <span>Asistanı</span></div>
+  <div class="rank-box" id="rank-box">
+    <img id="rank-emblem" alt="" hidden>
+    <div class="rank-text">
+      <div id="rank-name" class="rank-sub">İstemci kontrol ediliyor…</div>
+      <div id="rank-label" class="rank-main">—</div>
+    </div>
+    <select id="rank-manual" title="İstemci kapalıysa rank'ını elle seç">
+      <option value="">Elle seç…</option>
+    </select>
+    <button id="rank-refresh" class="icon-btn" title="İstemciden yeniden oku">⟳</button>
+  </div>
+</header>
+
+<nav id="crumbs" class="crumbs"></nav>
+<div id="live" class="banner" hidden></div>
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section id="step-mode" class="step">
+    <h1>Oyun modunu seç</h1>
+    <p id="mode-hint" class="hint">Şampiyon seçimi başlayınca mod, koridorun ve şampiyonun otomatik algılanır.</p>
+    <div id="modes" class="modes"></div>
+  </section>
+
+  <section id="step-role" class="step" hidden>
+    <h1>Rolünü seç</h1>
+    <div id="roles" class="roles"></div>
+  </section>
+
+  <section id="step-pick" class="step" hidden>
+    <h1 id="pick-title"></h1>
+    <p id="pick-hint" class="hint"></p>
+    <input id="search" type="search" placeholder="Şampiyon ara… (Enter = ilk sonuç)" autocomplete="off">
+    <div id="grid" class="grid"></div>
+  </section>
+
+  <section id="step-result" class="step" hidden>
+    <div class="result">
+      <div class="matchup" id="matchup"></div>
+      <div class="page-wrap">
+        <div class="rune-page" id="rune-page"></div>
+        <aside class="why">
+          <h2>Neden bu rünler?</h2>
+          <ul id="reasons"></ul>
+          <div class="actions">
+            <button id="import-btn" class="primary">İstemciye aktar</button>
+            <button id="restart-btn">Baştan başla</button>
+          </div>
+          <p id="import-msg" class="hint"></p>
+        </aside>
+      </div>
+      <div class="build">
+        <h2>Eşya dizilimi</h2>
+        <p id="build-note" class="hint"></p>
+        <div id="build-start" class="build-start"></div>
+        <ol id="build-seq" class="build-seq"></ol>
+        <div class="actions build-actions">
+          <button id="itemset-btn" class="primary">Oyuna eşya seti olarak ekle</button>
+        </div>
+        <p id="itemset-msg" class="hint"></p>
+      </div>
+    </div>
+  </section>
+
+  <p id="loading" class="loading">Oyun verileri yükleniyor…</p>
+</main>
+
+<div id="skin-caption" class="skin-caption" hidden></div>
+
+<script src="engine.js"></script>
+<script src="build.js"></script>
+<script src="opgg.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
