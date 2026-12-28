@@ -9,6 +9,10 @@
 const OPGG = (() => {
   const ROLE_POS = { TOP: 'top', JUNGLE: 'jungle', MID: 'mid', ADC: 'adc', SUPPORT: 'support' };
   const MIN_MATCHUP_PLAY = 60; // eşleşme verisinin kullanılması için gereken asgari maç sayısı
+  // Çekirdek dizilimler çok parçalı: az oynanıp şansla yüksek oran tutturanlar öne geçmesin diye daha sıkı.
+  const MIN_CORE_PLAY = 100;
+  const MIN_CORE_SHARE = 0.4;
+  const MIN_CORE_GOLD = 1600;  // bundan ucuzu (Kara Mühür, Gözyaşı, Çalı Yelek…) çekirdek değil, ara eşyadır
   const MIN_TIER_PLAY = 50;    // rank filtresi bundan az maç verirse filtresiz veriye geçilir
   const ANALYSIS_FIELDS = [
     'data.runes.{primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win}',
@@ -102,11 +106,11 @@ const OPGG = (() => {
     return (ph + z * z / (2 * n) - z * Math.sqrt((ph * (1 - ph) + z * z / (4 * n)) / n)) / (1 + z * z / n);
   }
   // Yeterli maçı olan seçenekler arasından en güvenilir kazanan; yoksa null.
-  // Ayrıca en popüler seçeneğin en az %20'si kadar oynanmış olmalı (nadir varyasyonlar elenir).
-  function best(options, minPlay) {
+  // Ayrıca en popüler seçeneğin belli bir oranı (varsayılan %20) kadar oynanmış olmalı (nadir varyasyonlar elenir).
+  function best(options, minPlay, minShare = 0.2) {
     const all = asList(options).filter(Boolean);
     const top = Math.max(0, ...all.map(o => o.play || 0));
-    const ok = all.filter(o => o.play >= minPlay && o.play >= top * 0.2);
+    const ok = all.filter(o => o.play >= minPlay && o.play >= top * minShare);
     return ok.sort((a, b) => wilson(b) - wilson(a))[0] || null;
   }
 
@@ -164,10 +168,10 @@ const OPGG = (() => {
     const elo = aram ? { key: 'mid', label: 'ARAM' } : RuneEngine.eloBracket(rank);
     const tierLabel = tierUsed ? (tierUsed === 'master_plus' ? 'Ustalık+' : RuneEngine.TIER_TR[tierUsed.toUpperCase()]) : 'tüm ranklar';
     const queueLabel = aram ? 'ARAM' : mode === 'flex' ? 'Esnek' : 'Tek/Çift';
-    const pick = (field, label) => {
-      const m = mu && best(mu[field], MIN_MATCHUP_PLAY);
+    const pick = (field, prepare = asList, minPlay = MIN_MATCHUP_PLAY, minShare) => {
+      const m = mu && best(prepare(mu[field]), minPlay, minShare);
       if (m) return { opt: m, src: `${opp.name}'e karşı ${m.play} maç, ${pct(m)} kazanma` };
-      const a = asList(an[field])[0];
+      const a = prepare(an[field])[0];
       return a ? { opt: a, src: `${tierLabel} ${queueLabel}: ${a.play} maç, ${pct(a)} kazanma` } : null;
     };
 
@@ -206,6 +210,11 @@ const OPGG = (() => {
       const it = ctx.itemsTr[id] || ctx.itemsEn[id];
       return it ? { id: +id, name: it.name, gold: it.gold.total, desc: it.plaintext || '', image: it.image.full } : null;
     };
+    // Yükselerek oluşan eşyalar (Muramana gibi) satın alınamaz; mağazadaki halini öner.
+    const buyable = id => {
+      const it = ctx.itemsEn[id];
+      return it && it.specialRecipe && it.gold && !it.gold.purchasable && ctx.itemsEn[it.specialRecipe] ? it.specialRecipe : id;
+    };
     const used = new Set();
     const seq = [];
     const push = (id, tag, why) => {
@@ -214,7 +223,21 @@ const OPGG = (() => {
       used.add(it.id); seq.push({ ...it, tag, why }); return true;
     };
     const st = pick('starter_items');
-    const core = pick('core_items');
+    // OP.GG dizilimin başına ucuz ara eşyayı da yazabiliyor; ayıklanınca aynı kalan dizilimler birleştirilir.
+    const isCheap = id => { const it = info(id); return !!it && it.gold < MIN_CORE_GOLD && !(ctx.itemsEn[id].tags || []).includes('Boots'); };
+    const coreOptions = list => {
+      const byCore = new Map();
+      for (const o of asList(list)) {
+        const ids = o.ids.map(buyable).filter(id => !isCheap(id));
+        const key = ids.join();
+        const m = byCore.get(key) || { ids, cheap: [], play: 0, win: 0 };
+        m.cheap.push(...o.ids.filter(isCheap));
+        m.play += o.play; m.win += o.win;
+        if (ids.length) byCore.set(key, m);
+      }
+      return [...byCore.values()];
+    };
+    const core = pick('core_items', coreOptions, MIN_CORE_PLAY, MIN_CORE_SHARE);
     const bt = pick('boots');
     const coreIds = core ? core.opt.ids : [];
     push(coreIds[0], 'Çekirdek', core && core.src);
@@ -231,7 +254,8 @@ const OPGG = (() => {
     const leftovers = [];
     // Envanter 6 slot: bot + 5 eşya. Sığmayan slot seçenekleri "Gerekirse" satırına gider.
     ['fourth_items', 'fifth_items', 'sixth_items'].forEach((field, k) => {
-      const opts = asList(an[field]).filter(o => o.ids && !used.has(o.ids[0]));
+      const opts = asList(an[field]).filter(o => o.ids && o.ids.length)
+        .map(o => ({ ...o, ids: o.ids.map(buyable) })).filter(o => !used.has(+o.ids[0]) && !isCheap(o.ids[0]));
       if (!opts.length) return;
       if (seq.length >= 6) { leftovers.push(...opts); return; }
       const threat = opts.find(o => counterById.has(o.ids[0]) && o.play >= 3);
@@ -249,6 +273,7 @@ const OPGG = (() => {
     }
 
     const alternatives = [
+      ...(core ? core.opt.cheap.map(info) : []),
       ...counters.filter(c => !used.has(c.id)).map(c => info(c.id)),
       ...leftovers.sort((a, b) => b.play - a.play).map(o => info(o.ids[0])),
     ].filter(Boolean).filter((it, i, a) => !used.has(it.id) && a.findIndex(x => x.id === it.id) === i).slice(0, 5);
